@@ -1,0 +1,9 @@
+dist/
+*.log
+*.log.old
+settings.ini
+.vs/
+bin/
+obj/
+*.user
+*.suo
