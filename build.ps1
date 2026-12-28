@@ -62,7 +62,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Компиляция завершилась с ошибкой (код $LASTEXITCODE)."
 }
 
-Copy-Item -LiteralPath (Join-Path $Root "README.md"), (Join-Path $Root "LICENSE"), (Join-Path $Root "CHANGELOG.md"), (Join-Path $Root "VERSION") -Destination $Dist -Force
+Copy-Item -LiteralPath (Join-Path $Root "README.md"), (Join-Path $Root "LICENSE"), (Join-Path $Root "CHANGELOG.md"), (Join-Path $Root "CONTRIBUTING.md"), (Join-Path $Root "SECURITY.md"), (Join-Path $Root "VERSION") -Destination $Dist -Force
 if (Test-Path -LiteralPath $Docs) {
     Copy-Item -LiteralPath $Docs -Destination $Dist -Recurse -Force
 }
@@ -73,7 +73,7 @@ if (Test-Path -LiteralPath $Scripts) {
     Copy-Item -LiteralPath $Scripts -Destination $Dist -Recurse -Force
 }
 
-Copy-Item -LiteralPath $ExePath, (Join-Path $Root "README.md"), (Join-Path $Root "LICENSE"), (Join-Path $Root "CHANGELOG.md"), (Join-Path $Root "VERSION") -Destination $stage -Force
+Copy-Item -LiteralPath $ExePath, (Join-Path $Root "README.md"), (Join-Path $Root "LICENSE"), (Join-Path $Root "CHANGELOG.md"), (Join-Path $Root "CONTRIBUTING.md"), (Join-Path $Root "SECURITY.md"), (Join-Path $Root "VERSION") -Destination $stage -Force
 if (Test-Path -LiteralPath $Docs) {
     Copy-Item -LiteralPath $Docs -Destination $stage -Recurse -Force
 }

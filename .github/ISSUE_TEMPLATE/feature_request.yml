@@ -1,0 +1,29 @@
+name: Feature request
+description: Предложить идею для Happ Proxy Guard
+title: "[Feature] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу это решит
+      description: Опиши ситуацию или неудобство, которое хочется исправить.
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Предлагаемое решение
+      description: Как должна выглядеть или работать новая функция?
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы
+      description: Что можно использовать сейчас или какие есть обходные пути?
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Дополнительно
+      description: Скриншоты, ссылки, примеры из других проектов.

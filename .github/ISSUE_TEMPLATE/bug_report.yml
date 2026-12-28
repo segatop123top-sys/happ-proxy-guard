@@ -1,0 +1,60 @@
+name: Bug report
+description: Сообщить о проблеме в Happ Proxy Guard
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что помогаешь проекту!
+        Перед созданием issue проверь [docs/TROUBLESHOOTING.md](https://github.com/segatop123top-sys/happ-proxy-guard/blob/main/docs/TROUBLESHOOTING.md).
+
+  - type: input
+    id: version
+    attributes:
+      label: Версия Happ Proxy Guard
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Версия Windows
+      options:
+        - Windows 11
+        - Windows 10
+        - Другая
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Что произошло
+      description: Опиши шаги, ожидаемое и фактическое поведение.
+      placeholder: "1. Запустил...\n2. Нажал...\n3. Увидел..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Лог guard.log
+      description: Последние 20–30 строк. Не вставляй токены и личные данные.
+      render: text
+
+  - type: textarea
+    id: proxy
+    attributes:
+      label: Настройки системного прокси
+      description: Вывод команды Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' | Select ProxyEnable,ProxyServer,ProxyOverride
+      render: powershell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверено
+      options:
+        - label: Я прочитал(а) docs/TROUBLESHOOTING.md
+          required: true
+        - label: Happ запущен и VPN подключён
