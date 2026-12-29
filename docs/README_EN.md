@@ -49,12 +49,13 @@ Happ Proxy Guard is a portable Windows 10/11 utility that watches the local Happ
 | | |
 |---|---|
 | 🔄 **Auto-check** | Every 15 seconds it checks TCP port `127.0.0.1:10809` and an HTTPS response from `https://chatgpt.com/` through Happ. |
-| 🧹 **Safe proxy cleanup** | If Happ disappears, the system proxy is removed so the browser and other apps keep working. |
+| 🧹 **Safe proxy cleanup** | Removes the system proxy only after two failed checks in a row — a short glitch does not break Codex. |
+| 🩺 **Automatic Happ launch** | If Happ is closed and the proxy is down, the guard starts Happ automatically (when auto-fix is enabled). |
 | 🛡️ **Never touches another proxy** | Proton VPN, AdGuard VPN, Planet VPN and similar tools are left alone. |
 | 🩺 **Repair button** | Starts Happ if it is not running, waits for the proxy, and shows clear steps if it cannot recover. |
-| 🚀 **Open Codex** | Launches Codex only after the proxy has been verified. |
+| 🚀 **Open Codex** | Activates the OpenAI Codex desktop app through AppsFolder, without the CLI or a terminal, only after the proxy has been verified. |
 | 🎛️ **Tray and notifications** | The tray icon colour reflects the state; right-click opens the menu, double-click opens the window. |
-| ⚙️ **Flexible settings** | Auto-fix, autostart, minimise to tray, check interval and Codex folder. |
+| ⚙️ **Flexible settings** | Auto-fix, automatic Happ launch, autostart, minimise to tray and check interval. |
 | 📜 **Log and diagnostics** | Rotating `guard.log` and human-readable messages for every action. |
 | 🪶 **Portable** | No installer, no UAC, no dependencies and no telemetry. |
 
@@ -68,10 +69,11 @@ Happ Proxy Guard is a portable Windows 10/11 utility that watches the local Happ
 |---|---|
 | **Check now** / `F5` | Force a Happ and system proxy check |
 | **Repair** / `F8` | Start Happ if needed, wait for the proxy and fix Windows proxy settings |
-| **Open Codex** | Launch Codex if the proxy is alive |
+| **Open Codex** | Activate the OpenAI Codex desktop app if the proxy is alive |
 | **Log** | Open `guard.log` in Notepad |
 | **Instructions** | Open `docs/TROUBLESHOOTING.md` or the GitHub page |
 | **Auto-fix** | Automatically enable/remove the system proxy |
+| **Automatic Happ launch** | Start Happ if it is closed and keep Codex connected |
 | **Autostart** | Launch the app in the tray at Windows sign-in |
 
 Closing the window hides the app to the tray. Use the tray menu or **Exit** to quit completely.
@@ -82,7 +84,7 @@ Closing the window hides the app to the tray. Use the tray menu or **Exit** to q
 <summary><strong>Ready build (recommended)</strong></summary>
 
 1. Open [Releases](https://github.com/segatop123top-sys/happ-proxy-guard/releases/latest).
-2. Download `HappProxyGuard-v1.0.0-win-x64.zip` or `HappProxyGuard.exe`.
+2. Download `HappProxyGuard-v1.1.0-win-x64.zip` or `HappProxyGuard.exe`.
 3. Extract it anywhere, for example `C:\Tools\HappProxyGuard`.
 4. Run **`HappProxyGuard.exe`**.
 5. Right-click the tray icon to open the menu. If the icon is hidden, check the overflow area.
@@ -138,6 +140,8 @@ Happ Proxy Guard manages the **Windows system proxy** through `HKCU\Software\Mic
 | Status | Meaning | What to do |
 |---|---|---|
 | 🟢 **Proxy active** | Happ responds, system proxy is enabled | Nothing, everything works |
+| 🟡 **Happ temporarily unavailable** | One check failed; the proxy is kept so Codex is not interrupted | Wait for the next check or press **Check now** |
+| 🟡 **Starting Happ** | Happ is closed; the guard is starting it automatically | Wait for Happ to connect |
 | 🔴 **Happ unavailable** | The proxy does not respond; if it was enabled, it is removed | Open Happ, connect, press **Repair** |
 | 🟡 **Proxy disabled** | Happ responds, but the system proxy is off | Enable auto-fix or press **Repair** |
 | 🟠 **Another proxy is active** | The system proxy points to a different server | Close the other VPN or do not run Happ alongside it |
@@ -148,17 +152,17 @@ Happ Proxy Guard manages the **Windows system proxy** through `HKCU\Software\Mic
 
 ```ini
 AutoFix=1
+AutoHealHapp=1
 MinimizeToTray=1
 CheckIntervalSeconds=15
-CodexFolder=C:\Users\user\Documents\Codex
 ```
 
 | Key | Meaning |
 |---|---|
 | `AutoFix` | `1` — manage the system proxy automatically; `0` — observe only |
+| `AutoHealHapp` | `1` — start Happ automatically when it is closed (with auto-fix on); `0` — never start it |
 | `MinimizeToTray` | `1` — closing the window hides it to the tray; `0` — exits |
 | `CheckIntervalSeconds` | Check interval, 5 to 300 seconds |
-| `CodexFolder` | Folder passed to Codex when opening it |
 
 Log: `guard.log` next to the exe or in `%LOCALAPPDATA%\HappProxyGuard\guard.log`.
 
@@ -246,7 +250,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 Output:
 
 - `dist\HappProxyGuard.exe`
-- `dist\HappProxyGuard-v1.0.0-win-x64.zip`
+- `dist\HappProxyGuard-v1.1.0-win-x64.zip`
 - `dist\SHA256SUMS.txt`
 
 `build.ps1` calls `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe` directly, so the build is reproducible and dependency-free. CI builds on GitHub Actions: [`.github/workflows/build.yml`](../.github/workflows/build.yml).
@@ -256,6 +260,7 @@ Output:
 - [x] Dark visual UI and tray
 - [x] Repair button that starts Happ
 - [x] Auto-fix and autostart
+- [x] Automatic Happ launch and failure grace period
 - [x] Portable build and CI
 - [ ] Configurable local proxy host/port
 - [ ] Light theme
@@ -291,7 +296,7 @@ More details: [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 - The only external request is `HEAD https://chatgpt.com/` through local Happ.
 - Only `HKCU\...\Internet Settings` and `HKCU\...\Run` are modified.
 - Requires a running Happ with an HTTP proxy at `127.0.0.1:10809`.
-- It is not a VPN, does not manage Happ's connection and does not run on Linux/macOS.
+- It is not a VPN, does not reconnect the VPN inside Happ (it only starts Happ when needed) and does not run on Linux/macOS.
 - The build is unsigned. For public distribution, build it yourself or sign it with your certificate.
 
 ## 🤝 Contributing

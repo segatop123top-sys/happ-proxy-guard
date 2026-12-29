@@ -8,20 +8,16 @@ namespace HappProxyGuard
     internal sealed class AppSettings
     {
         public bool AutoFix { get; set; }
+        public bool AutoHealHapp { get; set; }
         public bool MinimizeToTray { get; set; }
         public int CheckIntervalSeconds { get; set; }
-        public string CodexFolder { get; set; }
 
         public AppSettings()
         {
             AutoFix = true;
+            AutoHealHapp = true;
             MinimizeToTray = true;
             CheckIntervalSeconds = 15;
-            CodexFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "Documents",
-                "Codex"
-            );
         }
 
         public static AppSettings Load()
@@ -46,6 +42,10 @@ namespace HappProxyGuard
                     {
                         settings.AutoFix = ParseBool(value, settings.AutoFix);
                     }
+                    else if (key.Equals("AutoHealHapp", StringComparison.OrdinalIgnoreCase))
+                    {
+                        settings.AutoHealHapp = ParseBool(value, settings.AutoHealHapp);
+                    }
                     else if (key.Equals("MinimizeToTray", StringComparison.OrdinalIgnoreCase))
                     {
                         settings.MinimizeToTray = ParseBool(value, settings.MinimizeToTray);
@@ -57,10 +57,6 @@ namespace HappProxyGuard
                         {
                             settings.CheckIntervalSeconds = Math.Max(5, Math.Min(300, seconds));
                         }
-                    }
-                    else if (key.Equals("CodexFolder", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (value.Length > 0) settings.CodexFolder = value;
                     }
                 }
             }
@@ -77,9 +73,9 @@ namespace HappProxyGuard
                 StringBuilder builder = new StringBuilder();
                 builder.AppendLine("# Happ Proxy Guard settings");
                 builder.AppendLine("AutoFix=" + (AutoFix ? "1" : "0"));
+                builder.AppendLine("AutoHealHapp=" + (AutoHealHapp ? "1" : "0"));
                 builder.AppendLine("MinimizeToTray=" + (MinimizeToTray ? "1" : "0"));
                 builder.AppendLine("CheckIntervalSeconds=" + CheckIntervalSeconds.ToString(CultureInfo.InvariantCulture));
-                builder.AppendLine("CodexFolder=" + CodexFolder);
                 File.WriteAllText(AppPaths.SettingsFile, builder.ToString(), new UTF8Encoding(true));
             }
             catch

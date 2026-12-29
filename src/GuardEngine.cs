@@ -29,6 +29,8 @@ namespace HappProxyGuard
         public bool CodexRunning { get; set; }
         public DateTime CheckedAt { get; set; }
         public bool ProxyChanged { get; set; }
+        public bool AutoHealStarted { get; set; }
+        public int ConsecutiveFailures { get; set; }
     }
 
     internal sealed class RepairOutcome
@@ -52,7 +54,7 @@ namespace HappProxyGuard
 
     internal sealed class GuardEngine
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public const string ProxyHost = "127.0.0.1";
         public const int ProxyPort = 10809;
         public const string ProxyServer = "127.0.0.1:10809";
@@ -63,17 +65,22 @@ namespace HappProxyGuard
         private const string RegPath = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
         private const int InternetOptionSettingsChanged = 39;
         private const int InternetOptionRefresh = 37;
+        private const int FailureThreshold = 2;
 
         [DllImport("wininet.dll", SetLastError = true)]
         private static extern bool InternetSetOption(IntPtr hInternet, int dwOption, IntPtr lpBuffer, int dwBufferLength);
 
         public bool AutoFix { get; set; }
-        public string CodexFolder { get; set; }
+        public bool AutoHealHapp { get; set; }
+        public int ConsecutiveFailures { get { return _consecutiveFailures; } }
 
-        public GuardEngine(string codexFolder)
+        private int _consecutiveFailures;
+        private DateTime _lastHappLaunchUtc = DateTime.MinValue;
+
+        public GuardEngine()
         {
-            CodexFolder = codexFolder;
             AutoFix = true;
+            AutoHealHapp = true;
             try
             {
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
@@ -132,10 +139,11 @@ namespace HappProxyGuard
         private bool TestTcpPort()
         {
             TcpClient client = null;
+            IAsyncResult result = null;
             try
             {
                 client = new TcpClient();
-                IAsyncResult result = client.BeginConnect(ProxyHost, ProxyPort, null, null);
+                result = client.BeginConnect(ProxyHost, ProxyPort, null, null);
                 if (!result.AsyncWaitHandle.WaitOne(700, false))
                 {
                     return false;
@@ -149,6 +157,16 @@ namespace HappProxyGuard
             }
             finally
             {
+                if (result != null)
+                {
+                    try
+                    {
+                        result.AsyncWaitHandle.Close();
+                    }
+                    catch
+                    {
+                    }
+                }
                 if (client != null)
                 {
                     client.Close();
@@ -214,22 +232,50 @@ namespace HappProxyGuard
 
         public bool IsHappProcessRunning()
         {
+            return IsProcessRunning("Happ") || IsProcessRunning("xray");
+        }
+
+        public bool IsHappUiRunning()
+        {
+            return IsProcessRunning("Happ");
+        }
+
+        private static bool IsProcessRunning(string name)
+        {
+            Process[] processes = null;
             try
             {
-                if (Process.GetProcessesByName("Happ").Length > 0) return true;
-                if (Process.GetProcessesByName("xray").Length > 0) return true;
+                processes = Process.GetProcessesByName(name);
+                return processes.Length > 0;
             }
             catch
             {
+                return false;
             }
-            return false;
+            finally
+            {
+                if (processes != null)
+                {
+                    foreach (Process process in processes)
+                    {
+                        try
+                        {
+                            process.Dispose();
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
         }
 
         public bool IsCodexRunning()
         {
+            Process[] processes = null;
             try
             {
-                Process[] processes = Process.GetProcessesByName("ChatGPT");
+                processes = Process.GetProcessesByName("ChatGPT");
                 foreach (Process process in processes)
                 {
                     try
@@ -248,18 +294,58 @@ namespace HappProxyGuard
             catch
             {
             }
+            finally
+            {
+                if (processes != null)
+                {
+                    foreach (Process process in processes)
+                    {
+                        try
+                        {
+                            process.Dispose();
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
             return false;
         }
 
         public GuardCheckResult Check(bool autoFix)
         {
             bool healthy = TestHappProxy();
-            bool happRunning = IsHappProcessRunning();
+            bool happUi = IsHappUiRunning();
+            bool happRunning = happUi || IsProcessRunning("xray");
             SystemProxyState current = GetSystemProxy();
             bool changed = false;
+            bool autoHealStarted = false;
+            bool otherProxy = current.Enabled && !string.IsNullOrEmpty(current.Server) && current.Server != ProxyServer;
             GuardStatusKind kind;
             string headline;
             string description;
+
+            if (healthy)
+            {
+                _consecutiveFailures = 0;
+            }
+            else if (_consecutiveFailures < 1000000)
+            {
+                _consecutiveFailures++;
+            }
+
+            if (!healthy && autoFix && AutoHealHapp && !otherProxy && !happUi &&
+                DateTime.UtcNow - _lastHappLaunchUtc >= TimeSpan.FromSeconds(60))
+            {
+                _lastHappLaunchUtc = DateTime.UtcNow;
+                if (TryStartHapp())
+                {
+                    autoHealStarted = true;
+                    _consecutiveFailures = 0;
+                    Logger.Write("Happ не запущен — запускаю автоматически");
+                }
+            }
 
             if (healthy)
             {
@@ -269,7 +355,7 @@ namespace HappProxyGuard
                     headline = "Прокси активен";
                     description = "Happ отвечает, системный прокси 127.0.0.1:10809 включён. Codex и другие приложения могут работать.";
                 }
-                else if (current.Enabled && !string.IsNullOrEmpty(current.Server) && current.Server != ProxyServer)
+                else if (otherProxy)
                 {
                     kind = GuardStatusKind.OtherProxy;
                     headline = "Активен другой прокси";
@@ -296,15 +382,23 @@ namespace HappProxyGuard
             {
                 if (current.Enabled && current.Server == ProxyServer)
                 {
-                    if (autoFix)
+                    if (autoFix && _consecutiveFailures >= FailureThreshold)
                     {
                         SetSystemProxy(false);
                         current = GetSystemProxy();
                         changed = true;
-                        Logger.Write("Выключил системный прокси: Happ недоступен");
+                        Logger.Write("Выключил системный прокси: Happ недоступен после " + _consecutiveFailures + " проверок подряд");
                         kind = GuardStatusKind.Error;
                         headline = "Happ недоступен";
-                        description = "Прокси не отвечает. Системный прокси снят, чтобы интернет не пропал. Запустите Happ и нажмите «Починить».";
+                        description = "Прокси не отвечает уже несколько проверок подряд. Системный прокси снят, чтобы интернет не пропал. Запустите Happ и нажмите «Починить».";
+                    }
+                    else if (autoFix)
+                    {
+                        kind = GuardStatusKind.Attention;
+                        headline = autoHealStarted ? "Запускаю Happ" : "Happ временно не отвечает";
+                        description = autoHealStarted
+                            ? "Happ не запущен. Запускаю его автоматически; системный прокси пока оставлен, чтобы не рвать Codex."
+                            : "Проверка не прошла (1 из 2). Системный прокси пока оставлен, чтобы не рвать Codex; следующая проверка повторится автоматически.";
                     }
                     else
                     {
@@ -313,11 +407,17 @@ namespace HappProxyGuard
                         description = "Happ не отвечает, а системный прокси всё ещё включён — интернет может не работать. Включите автокоррекцию или выключите прокси вручную.";
                     }
                 }
-                else if (current.Enabled && !string.IsNullOrEmpty(current.Server) && current.Server != ProxyServer)
+                else if (otherProxy)
                 {
                     kind = GuardStatusKind.OtherProxy;
                     headline = "Активен другой прокси";
                     description = "Happ не отвечает. Системный прокси " + current.Server + " оставлен без изменений.";
+                }
+                else if (autoHealStarted)
+                {
+                    kind = GuardStatusKind.Attention;
+                    headline = "Запускаю Happ";
+                    description = "Happ не запущен. Автоматически запускаю Happ; после подключения системный прокси включится сам.";
                 }
                 else
                 {
@@ -338,8 +438,32 @@ namespace HappProxyGuard
                 SystemProxyServer = current.Server,
                 CodexRunning = IsCodexRunning(),
                 CheckedAt = DateTime.Now,
-                ProxyChanged = changed
+                ProxyChanged = changed,
+                AutoHealStarted = autoHealStarted,
+                ConsecutiveFailures = _consecutiveFailures
             };
+        }
+
+        private bool TryStartHapp()
+        {
+            try
+            {
+                if (!File.Exists(HappExePath))
+                {
+                    Logger.Write("Автоподъём: Happ.exe не найден: " + HappExePath);
+                    return false;
+                }
+                ProcessStartInfo info = new ProcessStartInfo();
+                info.FileName = HappExePath;
+                info.UseShellExecute = true;
+                Process.Start(info);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Logger.Write("Автоподъём Happ не удался: " + exception.Message);
+                return false;
+            }
         }
 
         public RepairOutcome Repair()
@@ -356,7 +480,7 @@ namespace HappProxyGuard
             }
 
             bool started = false;
-            if (!IsHappProcessRunning())
+            if (!IsHappUiRunning())
             {
                 if (!File.Exists(HappExePath))
                 {
@@ -412,7 +536,7 @@ namespace HappProxyGuard
                 StartedHapp = started,
                 Message = started
                     ? "Happ запущен, но прокси не отвечает. Откройте Happ, проверьте подключение и нажмите «Починить» ещё раз."
-                    : "Happ запущен, но прокси не отвечает. Проверьте подключение в Happ и нажмите «Починить» ещё раз."
+                    : "Happ не отвечает. Проверьте подключение в Happ и нажмите «Починить» ещё раз."
             };
         }
 
@@ -427,32 +551,21 @@ namespace HappProxyGuard
                 };
             }
 
-            string codexExe = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                @"Programs\OpenAI\Codex\bin\codex.exe"
-            );
-            if (!File.Exists(codexExe))
-            {
-                return new OperationOutcome
-                {
-                    Success = false,
-                    Message = "Не найден Codex: " + codexExe
-                };
-            }
-
             try
             {
+                // Codex is an MSIX/Store app. Opening its AUMID through the shell
+                // activates the real ChatGPT.exe window without spawning a console
+                // or the CLI (codex.exe app).
                 ProcessStartInfo info = new ProcessStartInfo();
-                info.FileName = codexExe;
-                info.Arguments = "app \"" + CodexFolder + "\"";
-                info.WorkingDirectory = CodexFolder;
-                info.UseShellExecute = false;
+                info.FileName = "explorer.exe";
+                info.Arguments = @"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App";
+                info.UseShellExecute = true;
                 Process.Start(info);
-                Logger.Write("Открыл приложение Codex");
+                Logger.Write("Открыл приложение Codex (AppsFolder)");
                 return new OperationOutcome
                 {
                     Success = true,
-                    Message = "Codex запускается."
+                    Message = "Приложение Codex открывается."
                 };
             }
             catch (Exception exception)

@@ -17,11 +17,11 @@ Happ Proxy Guard — один процесс C# WinForms (.NET Framework 4.8), �
 
 - `TestHappProxy()` — TCP-проверка `127.0.0.1:10809`, затем `HEAD https://chatgpt.com/` через `WebProxy`.
 - `GetSystemProxy()` / `SetSystemProxy()` — чтение и запись `HKCU\...\Internet Settings`, плюс `InternetSetOption(39/37)`.
-- `Check(autoFix)` — итоговый статус, описание и безопасное автоматическое включение/снятие прокси.
-- `IsHappProcessRunning()` — процессы `Happ` или `xray`.
+- `Check(autoFix)` — итоговый статус, описание и безопасное автоматическое включение/снятие прокси. Прокси снимается только после двух неудачных проверок подряд; при `AutoHealHapp` и закрытом Happ сторож сам запускает Happ.
+- `IsHappProcessRunning()` — процессы `Happ` или `xray`; `IsHappUiRunning()` — именно окно `Happ`.
 - `IsCodexRunning()` — процессы `ChatGPT`, у которых путь содержит `OpenAI.Codex`.
 - `Repair()` — запуск `Happ.exe`, ожидание прокси до 25 секунд, понятный результат.
-- `OpenCodex()` — запуск `codex.exe app "<CodexFolder>"`, если прокси жив.
+- `OpenCodex()` — активация приложения OpenAI Codex через `explorer.exe shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App`, если прокси жив. CLI и терминал не используются.
 
 Важное правило: чужой системный прокси не перезаписывается. Если `ProxyEnable=1` и `ProxyServer` не равен `127.0.0.1:10809`, автоматика не вмешивается.
 
@@ -29,12 +29,12 @@ Happ Proxy Guard — один процесс C# WinForms (.NET Framework 4.8), �
 
 Окно и трей:
 
-- строит UI вручную (фиксированная тёмная панель 900×630);
+- строит UI вручную (фиксированная тёмная панель 900×660);
 - держит `NotifyIcon`, контекстное меню и иконки состояний;
 - выполняет проверки/починку в `ThreadPool`, результат возвращает в UI через `BeginInvoke`;
 - таймер раз в 15 секунд запускает фоновую проверку;
 - закрытие окна прячет приложение в трей, «Выход» завершает процесс;
-- синхронизирует переключатели с `settings.ini` и `AutostartManager`.
+- синхронизирует переключатели `AutoFix`, `AutoHealHapp` и автозапуска с `settings.ini` и `AutostartManager`.
 
 ### `Controls.cs`
 
@@ -49,7 +49,7 @@ Happ Proxy Guard — один процесс C# WinForms (.NET Framework 4.8), �
 ### Остальное
 
 - `Theme.cs` — палитра и скруглённые пути.
-- `AppSettings.cs` — парсинг/сохранение `settings.ini`.
+- `AppSettings.cs` — парсинг/сохранение `settings.ini` (`AutoFix`, `AutoHealHapp`, `MinimizeToTray`, `CheckIntervalSeconds`).
 - `AppPaths.cs` — выбор папки данных (рядом с exe или `%LOCALAPPDATA%`).
 - `Logger.cs` — запись `guard.log` с UTF-8 BOM и ротацией после 1 МБ.
 - `AutostartManager.cs` — `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, значение `HappProxyGuard`.
@@ -68,7 +68,7 @@ Timer / кнопка / меню
    ├─ TCP 127.0.0.1:10809
    ├─ HEAD https://chatgpt.com/ через WebProxy
    ├─ HKCU\...\Internet Settings
-   └─ Happ.exe / codex.exe
+   └─ Happ.exe / AppsFolder OpenAI.Codex
         │
         ▼
  BeginInvoke → ApplyResult → UI + NotifyIcon + лог

@@ -10,8 +10,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("segatop123top-sys")]
 [assembly: AssemblyProduct("Happ Proxy Guard")]
 [assembly: AssemblyCopyright("Copyright © 2026 segatop123top-sys")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]
 
 namespace HappProxyGuard

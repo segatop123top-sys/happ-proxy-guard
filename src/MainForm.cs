@@ -45,6 +45,7 @@ namespace HappProxyGuard
         private RoundedButton _btnLog;
         private RoundedButton _btnHelp;
         private ToggleSwitch _autoFixToggle;
+        private ToggleSwitch _autoHealToggle;
         private ToggleSwitch _autoStartToggle;
         private ToolTip _toolTip;
 
@@ -52,6 +53,7 @@ namespace HappProxyGuard
         private ContextMenuStrip _trayMenu;
         private ToolStripMenuItem _trayStatusItem;
         private ToolStripMenuItem _trayAutoFixItem;
+        private ToolStripMenuItem _trayAutoHealItem;
         private ToolStripMenuItem _trayAutoStartItem;
         private Icon _iconOk;
         private Icon _iconWarn;
@@ -70,8 +72,9 @@ namespace HappProxyGuard
             _startHidden = startHidden;
             _allowVisible = !startHidden;
             _settings = AppSettings.Load();
-            _engine = new GuardEngine(_settings.CodexFolder);
+            _engine = new GuardEngine();
             _engine.AutoFix = _settings.AutoFix;
+            _engine.AutoHealHapp = _settings.AutoHealHapp;
             Logger.Write("=== Happ Proxy Guard v" + GuardEngine.Version + " запущен ===");
 
             InitializeComponent();
@@ -122,7 +125,7 @@ namespace HappProxyGuard
         private void InitializeComponent()
         {
             this.Text = "Happ Proxy Guard";
-            this.ClientSize = new Size(900, 630);
+            this.ClientSize = new Size(900, 660);
             this.FormBorderStyle = FormBorderStyle.FixedSingle;
             this.MaximizeBox = false;
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -258,7 +261,7 @@ namespace HappProxyGuard
 
             RoundedPanel settingsCard = new RoundedPanel();
             settingsCard.Location = new Point(32, 430);
-            settingsCard.Size = new Size(836, 122);
+            settingsCard.Size = new Size(836, 154);
             settingsCard.CornerRadius = 18;
             settingsCard.FillColor = Theme.Panel;
             settingsCard.BorderColor = Theme.Border;
@@ -301,6 +304,33 @@ namespace HappProxyGuard
             );
             settingsCard.Controls.Add(autoFixHint);
 
+            _autoHealToggle = new ToggleSwitch();
+            _autoHealToggle.Location = new Point(24, 84);
+            _autoHealToggle.Size = new Size(46, 26);
+            _autoHealToggle.Checked = _settings.AutoHealHapp;
+            _autoHealToggle.AccessibleName = "Автоподъём Happ";
+            settingsCard.Controls.Add(_autoHealToggle);
+
+            Label autoHealLabel = MakeLabel(
+                "Автоподъём Happ",
+                Theme.Font(10f, FontStyle.Bold),
+                Theme.Text,
+                new Point(82, 78),
+                new Size(340, 22),
+                ContentAlignment.MiddleLeft
+            );
+            settingsCard.Controls.Add(autoHealLabel);
+
+            Label autoHealHint = MakeLabel(
+                "Запускать Happ, если он закрыт, и не рвать Codex",
+                Theme.Font(8.5f),
+                Theme.Muted,
+                new Point(82, 102),
+                new Size(370, 18),
+                ContentAlignment.MiddleLeft
+            );
+            settingsCard.Controls.Add(autoHealHint);
+
             _autoStartToggle = new ToggleSwitch();
             _autoStartToggle.Location = new Point(450, 46);
             _autoStartToggle.Size = new Size(46, 26);
@@ -332,7 +362,7 @@ namespace HappProxyGuard
                 string.Format("Проверка каждые {0} сек · журнал: {1}", _settings.CheckIntervalSeconds, Path.GetFileName(Logger.LogFile)),
                 Theme.Font(8.5f),
                 Theme.Muted,
-                new Point(32, 580),
+                new Point(32, 610),
                 new Size(500, 20),
                 ContentAlignment.MiddleLeft
             );
@@ -346,7 +376,7 @@ namespace HappProxyGuard
             githubLink.VisitedLinkColor = Theme.Accent;
             githubLink.BackColor = Color.Transparent;
             githubLink.AutoSize = true;
-            githubLink.Location = new Point(580, 580);
+            githubLink.Location = new Point(580, 610);
             githubLink.Links.Add(0, githubLink.Text.Length, GitHubUrl);
             githubLink.LinkClicked += delegate(object sender, LinkLabelLinkClickedEventArgs e)
             {
@@ -364,6 +394,10 @@ namespace HappProxyGuard
             {
                 if (!_syncingUi) SetAutoFix(_autoFixToggle.Checked);
             };
+            _autoHealToggle.CheckedChanged += delegate
+            {
+                if (!_syncingUi) SetAutoHeal(_autoHealToggle.Checked);
+            };
             _autoStartToggle.CheckedChanged += delegate
             {
                 if (!_syncingUi) SetAutoStart(_autoStartToggle.Checked);
@@ -378,6 +412,7 @@ namespace HappProxyGuard
             _toolTip.SetToolTip(_btnRepair, "Запустить Happ, если он не запущен, и восстановить прокси (F8)");
             _toolTip.SetToolTip(_btnOpenCodex, "Открыть приложение Codex после проверки прокси");
             _toolTip.SetToolTip(_autoFixToggle, "Автоматически держать системный прокси в актуальном состоянии");
+            _toolTip.SetToolTip(_autoHealToggle, "Запускать Happ, если он закрыт (при включённой автокоррекции)");
             _toolTip.SetToolTip(_autoStartToggle, "Добавить Happ Proxy Guard в автозагрузку Windows");
         }
 
@@ -517,6 +552,10 @@ namespace HappProxyGuard
             _trayAutoFixItem.Click += delegate { SetAutoFix(!_settings.AutoFix); };
             _trayMenu.Items.Add(_trayAutoFixItem);
 
+            _trayAutoHealItem = new ToolStripMenuItem("Автоподъём Happ");
+            _trayAutoHealItem.Click += delegate { SetAutoHeal(!_settings.AutoHealHapp); };
+            _trayMenu.Items.Add(_trayAutoHealItem);
+
             _trayAutoStartItem = new ToolStripMenuItem("Автозапуск при входе в Windows");
             _trayAutoStartItem.Click += delegate { SetAutoStart(!AutostartManager.IsEnabled()); };
             _trayMenu.Items.Add(_trayAutoStartItem);
@@ -578,6 +617,7 @@ namespace HappProxyGuard
         {
             _syncingUi = true;
             _autoFixToggle.Checked = _settings.AutoFix;
+            _autoHealToggle.Checked = _settings.AutoHealHapp;
             _autoStartToggle.Checked = AutostartManager.IsEnabled();
             _syncingUi = false;
         }
@@ -587,6 +627,10 @@ namespace HappProxyGuard
             if (_trayAutoFixItem != null)
             {
                 _trayAutoFixItem.Text = (_settings.AutoFix ? "✓ " : "○ ") + "Автокоррекция системного прокси";
+            }
+            if (_trayAutoHealItem != null)
+            {
+                _trayAutoHealItem.Text = (_settings.AutoHealHapp ? "✓ " : "○ ") + "Автоподъём Happ";
             }
             if (_trayAutoStartItem != null)
             {
@@ -904,6 +948,17 @@ namespace HappProxyGuard
             }
             SyncToggles();
             UpdateTrayMenu();
+        }
+
+        private void SetAutoHeal(bool value)
+        {
+            _settings.AutoHealHapp = value;
+            _engine.AutoHealHapp = value;
+            _settings.Save();
+            Logger.Write("Автоподъём Happ: " + (value ? "вкл" : "выкл"));
+            SyncToggles();
+            UpdateTrayMenu();
+            BeginCheck(false);
         }
 
         private void OnCheckClick(object sender, EventArgs e)
